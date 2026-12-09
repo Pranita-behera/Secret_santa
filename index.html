@@ -1,0 +1,613 @@
+<title>Secret Santa</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Hanken+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+/* Layout concept: a two-column party desk. Left: the active step (register, identify, draw) beside a physical card deck that shuffles and flips. Right: a live roster of everyone in the room. */
+:root {
+  --bg: #EDF2F6;
+  --surface: #FFFFFF;
+  --surface-2: #E3EAF1;
+  --fg: #0F1D2B;
+  --muted: #566879;
+  --line: #D2DBE5;
+  --accent: #B3203F;
+  --accent-ink: #FFFFFF;
+  --accent-soft: #F6DDE3;
+  --spruce: #0F3B3A;
+  --spruce-soft: #D6E8E4;
+  --gold: #B58A2E;
+  --gold-soft: #F1E6C8;
+  --ok: #1E7A55;
+  --paper: #F8FAFC;
+  --paper-ink: #0F1D2B;
+  --shadow: 0 1px 2px rgba(15,29,43,.06), 0 12px 32px -12px rgba(15,29,43,.18);
+  --f-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --f-body: "Hanken Grotesk", "Segoe UI", system-ui, sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0A141D; --surface: #111F2C; --surface-2: #182A3A; --fg: #E9F0F6; --muted: #92A4B5;
+    --line: #23384A; --accent: #FF6482; --accent-ink: #1A0A10; --accent-soft: #3A1823;
+    --spruce: #0F3B3A; --spruce-soft: #143634; --gold: #E5C174; --gold-soft: #3A3017; --ok: #5FD3A0;
+    --shadow: 0 1px 2px rgba(0,0,0,.4), 0 16px 40px -14px rgba(0,0,0,.6);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0A141D; --surface: #111F2C; --surface-2: #182A3A; --fg: #E9F0F6; --muted: #92A4B5;
+  --line: #23384A; --accent: #FF6482; --accent-ink: #1A0A10; --accent-soft: #3A1823;
+  --spruce: #0F3B3A; --spruce-soft: #143634; --gold: #E5C174; --gold-soft: #3A3017; --ok: #5FD3A0;
+  --shadow: 0 1px 2px rgba(0,0,0,.4), 0 16px 40px -14px rgba(0,0,0,.6);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font-family: var(--f-body); font-size: 15px; line-height: 1.5; min-height: 100%; position: relative; overflow-x: hidden; }
+#snow, #fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#snow { z-index: 0; opacity: .55; }
+#fx { z-index: 30; }
+.wrap { position: relative; z-index: 1; max-width: 1180px; margin: 0 auto; padding-block: 20px 56px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+
+/* top bar */
+.top { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
+.brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.mark { width: 40px; height: 40px; border-radius: 12px; background: var(--spruce); display: grid; place-items: center; flex: none; box-shadow: var(--shadow); }
+.brand b { font-family: var(--f-display); font-weight: 800; font-size: 1.2rem; letter-spacing: -.01em; display: block; line-height: 1.1; }
+.brand span { color: var(--muted); font-size: .8rem; }
+.steps { display: flex; gap: 8px; }
+.chip { display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); font-size: .82rem; font-weight: 600; transition: all .5s cubic-bezier(.2,.8,.2,1); }
+.chip i { width: 8px; height: 8px; border-radius: 50%; background: var(--line); transition: background .4s; }
+.chip.on { color: var(--fg); border-color: var(--accent); }
+.chip.on i { background: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
+.chip.done i { background: var(--ok); }
+
+/* layout */
+.grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; box-shadow: var(--shadow); padding: 28px; min-width: 0; animation: rise .7s cubic-bezier(.2,.8,.2,1) both; }
+.roster { animation-delay: .08s; }
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+.stage { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 32px; align-items: center; }
+.ctl { min-width: 0; }
+.eyebrow { font-size: .72rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); margin: 0 0 10px; }
+h1 { font-family: var(--f-display); font-weight: 800; font-size: clamp(1.9rem, 4.2vw, 2.7rem); line-height: 1.04; letter-spacing: -.02em; margin: 0 0 12px; text-wrap: balance; }
+h2 { font-family: var(--f-display); font-weight: 700; font-size: 1.15rem; margin: 0; letter-spacing: -.01em; }
+.lede { color: var(--muted); margin: 0 0 22px; max-width: 46ch; }
+.step-in { animation: rise .55s cubic-bezier(.2,.8,.2,1) both; }
+
+/* forms */
+form { display: grid; gap: 14px; }
+.field { display: grid; gap: 6px; }
+label { font-size: .72rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+input[type=text] { width: 100%; height: 50px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font: 500 1rem var(--f-body); transition: border-color .2s, box-shadow .2s, background .2s; }
+input.mono { font-family: var(--f-mono); letter-spacing: .02em; }
+input[type=text]:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); background: var(--surface); }
+.hint { font-size: .8rem; color: var(--muted); min-height: 1.2em; margin: 0; }
+.hint.err { color: var(--accent); font-weight: 600; }
+.btn { height: 50px; padding: 0 24px; border-radius: 999px; border: 1px solid transparent; font: 700 .95rem var(--f-body); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 10px; transition: transform .25s cubic-bezier(.2,.8,.2,1), box-shadow .25s, background .2s, opacity .2s; }
+.btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.btn.primary { background: var(--accent); color: var(--accent-ink); box-shadow: 0 10px 24px -10px var(--accent); }
+.btn.primary:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 16px 28px -12px var(--accent); }
+.btn.primary:active:not(:disabled) { transform: translateY(0) scale(.98); }
+.btn.ghost { background: transparent; border-color: var(--line); color: var(--fg); height: 42px; padding: 0 18px; font-size: .86rem; }
+.btn.ghost:hover:not(:disabled) { border-color: var(--muted); background: var(--surface-2); }
+.btn.link { background: none; border: 0; height: auto; padding: 4px 2px; color: var(--muted); font-size: .85rem; text-decoration: underline; text-underline-offset: 3px; }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.org { margin-top: 26px; padding-top: 18px; border-top: 1px dashed var(--line); display: grid; gap: 12px; }
+.org h3 { margin: 0; font-size: .72rem; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.note { margin: 0; font-size: .82rem; color: var(--muted); }
+.big-name { font-family: var(--f-display); font-weight: 700; color: var(--accent); }
+
+/* deck */
+.deckcol { display: grid; justify-items: center; gap: 16px; }
+.deck { position: relative; width: clamp(180px, 22vw, 232px); aspect-ratio: 5 / 7; perspective: 1400px; }
+.sheet { position: absolute; inset: 0; border-radius: 18px; background: var(--spruce); border: 1px solid rgba(229,193,116,.35); transform: translate(var(--tx), var(--ty)) rotate(var(--r)); transition: opacity .5s, transform .6s cubic-bezier(.2,.8,.2,1); box-shadow: 0 8px 18px -10px rgba(0,0,0,.5); }
+.s1 { --tx: 6px; --ty: 6px; --r: 1.4deg; } .s2 { --tx: 12px; --ty: 11px; --r: -1.2deg; } .s3 { --tx: 18px; --ty: 17px; --r: 2deg; } .s4 { --tx: 24px; --ty: 22px; --r: -1.6deg; }
+.deck[data-n="0"] .sheet, .deck[data-n="1"] .s1, .deck[data-n="1"] .s2, .deck[data-n="1"] .s3, .deck[data-n="1"] .s4,
+.deck[data-n="2"] .s2, .deck[data-n="2"] .s3, .deck[data-n="2"] .s4, .deck[data-n="3"] .s3, .deck[data-n="3"] .s4 { opacity: 0; }
+.hero { position: absolute; inset: 0; transition: transform .9s cubic-bezier(.2,.8,.2,1), opacity .5s; transform-style: preserve-3d; }
+.deck[data-empty="1"] .hero { opacity: 0; pointer-events: none; }
+.deck:not([data-empty="1"]) .hero:not(.flipped) { animation: float 5s ease-in-out infinite; }
+@keyframes float { 50% { transform: translateY(-6px) rotate(-.6deg); } }
+.inner { position: absolute; inset: 0; transform-style: preserve-3d; transition: transform .95s cubic-bezier(.3,.9,.25,1); }
+.hero.flipped { transform: translateY(-14px) scale(1.06); }
+.hero.flipped .inner { transform: rotateY(180deg); }
+.face { position: absolute; inset: 0; border-radius: 18px; backface-visibility: hidden; -webkit-backface-visibility: hidden; overflow: hidden; box-shadow: 0 22px 40px -18px rgba(0,0,0,.55); }
+.back { background: var(--spruce); border: 1px solid rgba(229,193,116,.45);
+  background-image: repeating-linear-gradient(45deg, rgba(229,193,116,.11) 0 1px, transparent 1px 15px), repeating-linear-gradient(-45deg, rgba(229,193,116,.11) 0 1px, transparent 1px 15px); display: grid; place-items: center; }
+.back::after { content: ""; position: absolute; inset: 10px; border: 1px solid rgba(229,193,116,.55); border-radius: 12px; }
+.back svg { width: 46%; position: relative; z-index: 1; }
+.front { transform: rotateY(180deg); background: var(--paper); color: var(--paper-ink); display: grid; grid-template-rows: auto 1fr auto; padding: 22px 18px 18px; text-align: center; border: 1px solid #D5DEE8; }
+.front::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 10px; background: var(--accent); }
+.f-ey { font-size: .66rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: #566879; margin: 8px 0 0; }
+.f-ey.own { color: #B3203F; }
+.f-mid { display: grid; align-content: center; gap: 10px; min-width: 0; }
+.f-name { font-family: var(--f-display); font-weight: 800; font-size: clamp(1.25rem, 2.6vw, 1.7rem); line-height: 1.08; letter-spacing: -.015em; margin: 0; text-wrap: balance; overflow-wrap: anywhere; }
+.f-ldap { font-family: var(--f-mono); font-size: .74rem; color: #566879; background: #E6ECF3; border-radius: 999px; padding: 3px 10px; justify-self: center; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.f-foot { font-size: .68rem; color: #566879; margin: 0; }
+.deck-count { margin: 6px 0 0; font-size: .82rem; color: var(--muted); font-variant-numeric: tabular-nums; text-align: center; }
+.deck-count b { color: var(--fg); }
+.deck.shuffling .sheet { animation: riffle .62s ease-in-out infinite; }
+.deck.shuffling .s2 { animation-delay: .08s; } .deck.shuffling .s3 { animation-delay: .16s; } .deck.shuffling .s4 { animation-delay: .24s; }
+.deck.shuffling .hero { animation: riffle-hero .62s ease-in-out infinite; }
+@keyframes riffle { 0%, 100% { transform: translate(var(--tx), var(--ty)) rotate(var(--r)); } 30% { transform: translate(calc(var(--tx) + 64px), var(--ty)) rotate(9deg); } 65% { transform: translate(calc(var(--tx) - 58px), var(--ty)) rotate(-8deg); } }
+@keyframes riffle-hero { 0%, 100% { transform: none; } 30% { transform: translate(-46px, -4px) rotate(-7deg); } 65% { transform: translate(40px, -2px) rotate(6deg); } }
+
+/* roster */
+.rh { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.rh span { color: var(--muted); font-size: .82rem; font-variant-numeric: tabular-nums; }
+.bar { height: 6px; border-radius: 99px; background: var(--surface-2); overflow: hidden; margin-bottom: 16px; }
+.bar i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 99px; transition: width .8s cubic-bezier(.2,.8,.2,1); }
+.list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 520px; overflow-y: auto; }
+.person { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 8px 6px; border-radius: 12px; animation: rise .5s cubic-bezier(.2,.8,.2,1) both; }
+.person:hover { background: var(--surface-2); }
+.av { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; font: 700 .8rem var(--f-display); letter-spacing: .02em; }
+.av.t0 { background: var(--accent-soft); color: var(--accent); } .av.t1 { background: var(--spruce-soft); color: var(--spruce); } .av.t2 { background: var(--gold-soft); color: var(--gold); }
+:root[data-theme="dark"] .av.t1 { color: #7FD6C8; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .av.t1 { color: #7FD6C8; } }
+.pn { min-width: 0; }
+.pn b { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pn small { font-family: var(--f-mono); font-size: .72rem; color: var(--muted); }
+.pill { font-size: .72rem; font-weight: 700; padding: 4px 10px; border-radius: 99px; background: var(--surface-2); color: var(--muted); white-space: nowrap; }
+.pill.ok { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
+.x { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: .78rem; text-decoration: underline; padding: 4px; }
+.x:hover { color: var(--accent); }
+.empty { text-align: center; padding: 30px 12px; color: var(--muted); border: 1px dashed var(--line); border-radius: 16px; }
+.empty b { display: block; color: var(--fg); font-family: var(--f-display); font-size: 1.05rem; margin-bottom: 4px; }
+.toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); transform: translate(-50%, 30px); background: var(--fg); color: var(--bg); padding: 12px 20px; border-radius: 999px; font-weight: 600; font-size: .9rem; opacity: 0; pointer-events: none; transition: all .45s cubic-bezier(.2,.8,.2,1); z-index: 40; max-width: calc(100vw - 32px); }
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+.banner { background: var(--gold-soft); color: var(--fg); border-radius: 12px; padding: 10px 14px; font-size: .82rem; margin-bottom: 16px; }
+
+@media (max-width: 900px) {
+  .grid { grid-template-columns: minmax(0, 1fr); }
+  .stage { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .deckcol { order: -1; padding-bottom: 28px; }
+  .deck { width: min(210px, 56vw); }
+  .panel { padding: 22px 18px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition-duration: .01ms !important; }
+}
+</style>
+
+<canvas id="snow" aria-hidden="true"></canvas>
+<canvas id="fx" aria-hidden="true"></canvas>
+
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <div class="mark" aria-hidden="true">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#E5C174" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="9" width="18" height="12" rx="2"/><path d="M12 9v12M3 13h18M12 9c-1-4-5-5-5-2.5S10 9 12 9zm0 0c1-4 5-5 5-2.5S14 9 12 9z"/></svg>
+      </div>
+      <div><b>Secret Santa</b><span>Office gift draw</span></div>
+    </div>
+    <nav class="steps" aria-label="Progress">
+      <span class="chip" id="chip1"><i></i>Registration</span>
+      <span class="chip" id="chip2"><i></i>The draw</span>
+    </nav>
+  </header>
+
+  <div class="grid">
+    <section class="panel" aria-live="polite">
+      <div id="banner"></div>
+      <div class="stage">
+        <div class="ctl" id="ctl"><p class="note">Setting up the party list…</p></div>
+        <div class="deckcol">
+          <div class="deck" id="deck" data-n="0" data-empty="0">
+            <div class="sheet s4"></div><div class="sheet s3"></div><div class="sheet s2"></div><div class="sheet s1"></div>
+            <div class="hero" id="hero">
+              <div class="inner">
+                <div class="face back">
+                  <svg viewBox="0 0 48 48" fill="none" stroke="#E5C174" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="19" width="36" height="23" rx="3"/><path d="M24 19v23M6 27h36"/><path d="M24 19c-2-8-11-9-11-4.5S21 19 24 19zm0 0c2-8 11-9 11-4.5S27 19 24 19z"/></svg>
+                </div>
+                <div class="face front">
+                  <p class="f-ey" id="fEy"></p>
+                  <div class="f-mid"><p class="f-name" id="fName"></p><span class="f-ldap" id="fLdap"></span></div>
+                  <p class="f-foot" id="fFoot"></p>
+                </div>
+              </div>
+            </div>
+          </div>
+          <p class="deck-count" id="deckCount"></p>
+        </div>
+      </div>
+    </section>
+
+    <aside class="panel roster" aria-label="Participants">
+      <div class="rh"><h2>In the room</h2><span id="rCount"></span></div>
+      <div class="bar" id="rBarWrap" hidden><i id="rBar"></i></div>
+      <ul class="list" id="list"></ul>
+    </aside>
+  </div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+(function () {
+  "use strict";
+  var reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var $ = function (id) { return document.getElementById(id); };
+  var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, reduce ? Math.min(ms, 60) : ms); }); };
+  var rnd = function (n) { var a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] % n; };
+  var tabId = "t" + Math.random().toString(36).slice(2);
+  var LDAP_RE = /^[a-z0-9][a-z0-9._-]{1,31}$/;
+
+  function h(tag, attrs) {
+    var e = document.createElement(tag);
+    attrs = attrs || {};
+    Object.keys(attrs).forEach(function (k) {
+      var v = attrs[k];
+      if (k === "class") e.className = v;
+      else if (k.indexOf("on") === 0) e.addEventListener(k.slice(2), v);
+      else if (v === true) e.setAttribute(k, "");
+      else if (v !== false && v != null) e.setAttribute(k, v);
+    });
+    for (var i = 2; i < arguments.length; i++) {
+      [].concat(arguments[i]).forEach(function (x) {
+        if (x == null || x === false) return;
+        e.append(x.nodeType ? x : document.createTextNode(String(x)));
+      });
+    }
+    return e;
+  }
+
+  /* ---------- draw rules ---------- */
+  // A giver pulls a random card from the cards still in the deck. Their own card goes back and the
+  // deck is reshuffled. A pull that would leave the last person holding only their own name is also
+  // shuffled away, so the draw can always finish.
+  function planDraw(emps, asg, giver) {
+    var taken = {};
+    Object.keys(asg).forEach(function (k) { taken[asg[k].to] = 1; });
+    var givers = emps.filter(function (e) { return !asg[e.ldap]; });
+    var deck = emps.filter(function (e) { return !taken[e.ldap]; });
+    if (!givers.some(function (g) { return g.ldap === giver; })) return { error: "already" };
+    if (!deck.length) return { error: "stuck" };
+    function fits(c) {
+      if (c.ldap === giver) return false;
+      if (givers.length === 2) {
+        var g2 = givers.filter(function (g) { return g.ldap !== giver; })[0];
+        var r2 = deck.filter(function (d) { return d.ldap !== c.ldap; })[0];
+        if (g2 && r2 && g2.ldap === r2.ldap) return false;
+      }
+      return true;
+    }
+    var ownHits = 0, pick = null;
+    for (var t = 0; t < 200 && !pick; t++) {
+      var c = deck[rnd(deck.length)];
+      if (fits(c)) pick = c; else if (c.ldap === giver) ownHits++;
+    }
+    if (!pick) {
+      var ok = deck.filter(fits);
+      if (!ok.length) return { error: "stuck" };
+      pick = ok[rnd(ok.length)];
+    }
+    return { to: pick.ldap, toName: pick.name, ownHits: Math.min(ownHits, 2) };
+  }
+
+  var SAMPLE = [["Aarav Mehta", "amehta"], ["Diya Reddy", "dreddy"], ["Kabir Nair", "knair"], ["Isha Kapoor", "ikapoor"], ["Rohan Iyer", "riyer"], ["Meera Joshi", "mjoshi"], ["Vikram Rao", "vrao"], ["Ananya Das", "adas"]];
+
+  /* ---------- stores ---------- */
+  function createDbStore(db) {
+    var E = db.collection("employees"), A = db.collection("assignments"), M = db.doc("meta/event"), L = db.doc("locks/draw");
+    var st = { phase: "register", employees: [], assignments: {}, ready: false, error: null };
+    var seen = { e: 0, a: 0, m: 0 }, subs = [];
+    function emit() { st = Object.assign({}, st, { ready: !!(seen.e && seen.a && seen.m) }); subs.forEach(function (f) { f(st); }); }
+    function fail(e) { st = Object.assign({}, st, { error: (e && e.code) || "unavailable" }); subs.forEach(function (f) { f(st); }); }
+    E.onSnapshot(function (s) { seen.e = 1; st.employees = s.docs.map(function (d) { return d.data(); }); emit(); }, fail);
+    A.onSnapshot(function (s) { seen.a = 1; var o = {}; s.docs.forEach(function (d) { o[d.id] = d.data(); }); st.assignments = o; emit(); }, fail);
+    M.onSnapshot(function (s) { seen.m = 1; st.phase = s.exists && s.data().phase === "draw" ? "draw" : "register"; emit(); }, fail);
+    return {
+      shared: true,
+      subscribe: function (f) { subs.push(f); if (seen.e && seen.a && seen.m) f(st); },
+      register: async function (name, ldap) {
+        if (st.phase !== "register") throw new Error("closed");
+        var ref = E.doc(ldap), s = await ref.get();
+        if (s.exists) throw new Error("dup");
+        await ref.set({ name: name, ldap: ldap, at: Date.now() });
+      },
+      remove: function (ldap) { return E.doc(ldap).delete(); },
+      setPhase: function (p) { return M.set({ phase: p }); },
+      sample: async function () {
+        for (var i = 0; i < SAMPLE.length; i++) {
+          var ref = E.doc(SAMPLE[i][1]);
+          if (!(await ref.get()).exists) await ref.set({ name: SAMPLE[i][0], ldap: SAMPLE[i][1], at: Date.now() + i });
+        }
+      },
+      reset: async function () {
+        var es = await E.get(), as = await A.get();
+        for (var i = 0; i < es.docs.length; i++) await E.doc(es.docs[i].id).delete();
+        for (var j = 0; j < as.docs.length; j++) await A.doc(as.docs[j].id).delete();
+        await M.set({ phase: "register" });
+      },
+      draw: async function (ldap) {
+        if (st.phase !== "draw") throw new Error("closed");
+        for (var i = 0; i < 8; i++) {
+          var r = await L.acquire({ holder: tabId, ttlMs: 2000 });
+          if (!r.acquired) { await new Promise(function (res) { setTimeout(res, Math.max(300, Math.min(2200, new Date(r.expiresAt).getTime() - Date.now() + 60))); }); continue; }
+          var both = await Promise.all([E.get(), A.get()]);
+          var emps = both[0].docs.map(function (d) { return d.data(); }), asg = {};
+          both[1].docs.forEach(function (d) { asg[d.id] = d.data(); });
+          if (asg[ldap]) return { to: asg[ldap].to, toName: asg[ldap].toName, ownHits: 0 };
+          var plan = planDraw(emps, asg, ldap);
+          if (plan.error) throw new Error(plan.error);
+          await A.doc(ldap).set({ giver: ldap, to: plan.to, toName: plan.toName, at: Date.now() });
+          return plan;
+        }
+        throw new Error("busy");
+      }
+    };
+  }
+
+  function createLocalStore() {
+    var KEY = "secret-santa-local-v1", subs = [];
+    function load() { try { var d = JSON.parse(localStorage.getItem(KEY)); if (d && d.employees) return d; } catch (e) {} return { phase: "register", employees: [], assignments: {} }; }
+    var data = load();
+    function save() { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) {} emit(); }
+    function view() { return { phase: data.phase, employees: data.employees.slice(), assignments: Object.assign({}, data.assignments), ready: true, error: null }; }
+    function emit() { subs.forEach(function (f) { f(view()); }); }
+    addEventListener("storage", function (e) { if (e.key === KEY) { data = load(); emit(); } });
+    return {
+      shared: false,
+      subscribe: function (f) { subs.push(f); f(view()); },
+      register: async function (name, ldap) {
+        if (data.phase !== "register") throw new Error("closed");
+        if (data.employees.some(function (e) { return e.ldap === ldap; })) throw new Error("dup");
+        data.employees.push({ name: name, ldap: ldap, at: Date.now() }); save();
+      },
+      remove: async function (ldap) { data.employees = data.employees.filter(function (e) { return e.ldap !== ldap; }); save(); },
+      setPhase: async function (p) { data.phase = p; save(); },
+      sample: async function () { SAMPLE.forEach(function (s, i) { if (!data.employees.some(function (e) { return e.ldap === s[1]; })) data.employees.push({ name: s[0], ldap: s[1], at: Date.now() + i }); }); save(); },
+      reset: async function () { data = { phase: "register", employees: [], assignments: {} }; save(); },
+      draw: async function (ldap) {
+        if (data.phase !== "draw") throw new Error("closed");
+        data = load();
+        if (data.assignments[ldap]) return { to: data.assignments[ldap].to, toName: data.assignments[ldap].toName, ownHits: 0 };
+        var plan = planDraw(data.employees, data.assignments, ldap);
+        if (plan.error) throw new Error(plan.error);
+        data.assignments[ldap] = { giver: ldap, to: plan.to, toName: plan.toName, at: Date.now() }; save();
+        return plan;
+      }
+    };
+  }
+
+  /* ---------- app ---------- */
+  var store = null, admin = false, st = { phase: "register", employees: [], assignments: {}, ready: false };
+  var ui = { step: "identify", me: null, key: "", err: "", busy: false, confirmReset: false };
+  var ctl = $("ctl"), deck = $("deck"), hero = $("hero"), toastEl = $("toast");
+
+  function toast(msg) { toastEl.textContent = msg; toastEl.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(function () { toastEl.classList.remove("show"); }, 2600); }
+  function initials(n) { var p = n.trim().split(/\s+/); return ((p[0] || "")[0] + (p.length > 1 ? p[p.length - 1][0] : "")).toUpperCase(); }
+  function tone(s) { var t = 0; for (var i = 0; i < s.length; i++) t += s.charCodeAt(i); return "t" + (t % 3); }
+  function first(n) { return n.trim().split(/\s+/)[0]; }
+  function counts() {
+    var taken = {}; Object.keys(st.assignments).forEach(function (k) { taken[st.assignments[k].to] = 1; });
+    var total = st.employees.length;
+    var drawn = st.employees.filter(function (e) { return st.assignments[e.ldap]; }).length;
+    return { total: total, drawn: drawn, left: st.employees.filter(function (e) { return !taken[e.ldap]; }).length };
+  }
+  function byLdap(l) { return st.employees.filter(function (e) { return e.ldap === l; })[0]; }
+
+  function setCard(kind, name, ldap, me) {
+    $("fEy").textContent = kind === "own" ? "That one is you" : "You are gifting to";
+    $("fEy").className = "f-ey" + (kind === "own" ? " own" : "");
+    $("fName").textContent = name;
+    $("fLdap").textContent = ldap;
+    $("fFoot").textContent = kind === "own" ? "Back into the deck. Shuffling again." : "Keep it secret until the party.";
+  }
+  function flip(on) { hero.classList.toggle("flipped", on); }
+
+  function renderChrome() {
+    var c = counts(), draw = st.phase === "draw";
+    $("chip1").className = "chip " + (draw ? "done" : "on");
+    $("chip2").className = "chip " + (draw ? "on" : "");
+    var n = draw ? c.left : c.total;
+    deck.dataset.n = String(Math.min(4, n));
+    deck.dataset.empty = n === 0 && ui.step !== "revealed" && ui.step !== "drawing" ? "1" : "0";
+    $("deckCount").replaceChildren(h("b", {}, n), draw ? (n === 1 ? " card left in the deck" : " cards left in the deck") : (n === 1 ? " name in the deck" : " names in the deck"));
+    $("rCount").textContent = draw ? c.drawn + " of " + c.total + " have drawn" : c.total + (c.total === 1 ? " person" : " people");
+    $("rBarWrap").hidden = !draw || !c.total;
+    $("rBar").style.width = c.total ? Math.round(c.drawn / c.total * 100) + "%" : "0%";
+    var list = $("list");
+    if (!st.employees.length) {
+      list.replaceChildren(h("li", { class: "empty" }, h("b", {}, "The deck is empty"), "Names appear here as people register."));
+      return;
+    }
+    var sorted = st.employees.slice().sort(function (a, b) { return a.name.localeCompare(b.name); });
+    list.replaceChildren.apply(list, sorted.map(function (e, i) {
+      var done = !!st.assignments[e.ldap];
+      var right = draw ? h("span", { class: "pill" + (done ? " ok" : "") }, done ? "Drawn" : "Waiting")
+        : (admin ? h("button", { class: "x", type: "button", onclick: function () { store.remove(e.ldap).then(function () { toast(e.name + " removed"); }).catch(function () { toast("Could not remove"); }); } }, "Remove") : h("span", { class: "pill" }, "In the deck"));
+      var li = h("li", { class: "person" }, h("div", { class: "av " + tone(e.ldap), "aria-hidden": "true" }, initials(e.name)), h("div", { class: "pn" }, h("b", {}, e.name), h("small", {}, e.ldap)), right);
+      li.style.animationDelay = Math.min(i * 30, 300) + "ms";
+      return li;
+    }));
+  }
+
+  function orgBlock() {
+    if (!admin) return null;
+    var c = counts(), kids = [h("h3", {}, "Organiser")], row = h("div", { class: "row" });
+    if (st.phase === "register") {
+      row.append(
+        h("button", { class: "btn primary", type: "button", disabled: c.total < 3 || ui.busy, onclick: function () { store.setPhase("draw").then(function () { toast("The draw is open"); }).catch(function () { toast("Could not start the draw"); }); } }, "Start the draw"),
+        h("button", { class: "btn ghost", type: "button", onclick: function () { store.sample().then(function () { toast("Sample team added"); }).catch(function () { toast("Could not add the sample team"); }); } }, "Add sample team")
+      );
+      kids.push(row, h("p", { class: "note" }, c.total < 3 ? "You need at least 3 people to start. Registration closes when the draw opens." : "Registration closes when the draw opens."));
+    } else {
+      if (!c.drawn) row.append(h("button", { class: "btn ghost", type: "button", onclick: function () { store.setPhase("register"); } }, "Reopen registration"));
+    }
+    var rb = h("button", { class: "btn ghost", type: "button", onclick: function () {
+      if (!ui.confirmReset) { ui.confirmReset = true; rb.textContent = "Click again to erase everything"; setTimeout(function () { ui.confirmReset = false; rb.textContent = "Reset event"; }, 3500); return; }
+      ui.confirmReset = false; store.reset().then(function () { ui.step = "identify"; ui.me = null; toast("Event reset"); }).catch(function () { toast("Could not reset"); });
+    } }, "Reset event");
+    row.append(rb);
+    if (st.phase !== "register") kids.push(row);
+    return h("div", { class: "org" }, kids);
+  }
+
+  function renderCtl() {
+    var c = counts(), key = st.phase + "|" + ui.step + "|" + (c.left === 0) + "|" + (ui.me ? ui.me.ldap : "") + "|" + st.ready + "|" + (admin ? 1 : 0) + "|" + (c.total >= 3) + (c.drawn === 0);
+    if (key === ui.key) return;
+    ui.key = key;
+    var out = [];
+    if (!st.ready) {
+      out.push(h("p", { class: "note" }, "Connecting to the party list…"));
+    } else if (st.phase === "register") {
+      var nameIn = h("input", { type: "text", id: "inName", autocomplete: "name", placeholder: "Priya Sharma", maxlength: "60", required: true });
+      var ldapIn = h("input", { type: "text", id: "inLdap", class: "mono", autocomplete: "username", placeholder: "psharma", maxlength: "32", autocapitalize: "none", spellcheck: "false", required: true });
+      var hint = h("p", { class: "hint", id: "regHint" });
+      var form = h("form", { onsubmit: function (ev) {
+        ev.preventDefault();
+        var name = nameIn.value.replace(/\s+/g, " ").trim(), ldap = ldapIn.value.trim().toLowerCase();
+        hint.className = "hint err";
+        if (name.length < 2) { hint.textContent = "Enter your full name."; return; }
+        if (!LDAP_RE.test(ldap)) { hint.textContent = "LDAP uses 2 to 32 letters, numbers, dots, dashes or underscores."; return; }
+        hint.className = "hint"; hint.textContent = "Adding…";
+        store.register(name, ldap).then(function () { nameIn.value = ""; ldapIn.value = ""; hint.textContent = ""; toast(first(name) + " is in the deck"); nameIn.focus(); })
+          .catch(function (e) { hint.className = "hint err"; hint.textContent = e.message === "dup" ? "That LDAP is already registered. Each person gets one card." : e.message === "closed" ? "Registration is closed." : "Could not save. Check your connection and try again."; });
+      } },
+        h("div", { class: "field" }, h("label", { for: "inName" }, "Full name"), nameIn),
+        h("div", { class: "field" }, h("label", { for: "inLdap" }, "LDAP"), ldapIn),
+        hint,
+        h("div", { class: "row" }, h("button", { class: "btn primary", type: "submit" }, "Add me to the deck"))
+      );
+      out.push(h("p", { class: "eyebrow" }, "Step 1 · Registration"), h("h1", {}, "Put your name in the deck"), h("p", { class: "lede" }, "Everyone who registers gets one card. On draw day each person pulls a name, and no one can pull their own."), form, orgBlock());
+    } else if (ui.step === "identify") {
+      var done = c.total > 0 && c.left === 0;
+      var lin = h("input", { type: "text", id: "inMe", class: "mono", autocomplete: "username", placeholder: "Your LDAP", maxlength: "32", autocapitalize: "none", spellcheck: "false", required: true });
+      var mh = h("p", { class: "hint", id: "meHint" });
+      var f2 = h("form", { onsubmit: function (ev) {
+        ev.preventDefault();
+        var e = byLdap(lin.value.trim().toLowerCase());
+        if (!e) { mh.className = "hint err"; mh.textContent = "No one is registered with that LDAP."; return; }
+        ui.me = e;
+        if (st.assignments[e.ldap]) { recall(e); return; }
+        ui.step = "ready"; renderCtl();
+      } }, h("div", { class: "field" }, h("label", { for: "inMe" }, "Your LDAP"), lin), mh, h("div", { class: "row" }, h("button", { class: "btn primary", type: "submit" }, "Find my card")));
+      out.push(h("p", { class: "eyebrow" }, "Step 2 · The draw"), h("h1", {}, done ? "Every name has been drawn" : "Who is drawing?"),
+        h("p", { class: "lede" }, done ? "All cards are out of the deck. Enter your LDAP to see the name you drew." : "Enter your LDAP to pick up your card. Once a name is drawn it leaves the deck, so no one else can draw it."), f2, orgBlock());
+    } else if (ui.step === "ready") {
+      out.push(h("p", { class: "eyebrow" }, "Step 2 · The draw"), h("h1", {}, "Hi ", h("span", { class: "big-name" }, first(ui.me.name)), "."),
+        h("p", { class: "lede" }, "Shuffle the deck and pull one card. If you pull your own name it goes back and the deck is shuffled again."),
+        h("div", { class: "row" }, h("button", { class: "btn primary", type: "button", onclick: doDraw }, "Draw my card"), h("button", { class: "btn link", type: "button", onclick: function () { ui.step = "identify"; ui.me = null; renderCtl(); } }, "Not you?")));
+    } else if (ui.step === "drawing") {
+      out.push(h("p", { class: "eyebrow" }, "Step 2 · The draw"), h("h1", {}, "Shuffling…"), h("p", { class: "lede" }, "Hold tight. Your card is on its way."));
+    } else if (ui.step === "revealed") {
+      out.push(h("p", { class: "eyebrow" }, "Your card"), h("h1", {}, "Nice one, ", h("span", { class: "big-name" }, first(ui.me.name)), "."),
+        h("p", { class: "lede" }, "That name is now out of the deck. Hide the card before the next person steps up."),
+        h("div", { class: "row" }, h("button", { class: "btn primary", type: "button", onclick: hideCard }, "Hide card and next person")));
+    }
+    ctl.replaceChildren(h("div", { class: "step-in" }, out));
+  }
+
+  function recall(e) {
+    var a = st.assignments[e.ldap];
+    setCard("name", a.toName, a.to);
+    ui.step = "revealed"; ui.key = ""; renderCtl(); renderChrome();
+    requestAnimationFrame(function () { flip(true); });
+  }
+
+  async function hideCard() {
+    flip(false);
+    await sleep(900);
+    setCard("name", "", "");
+    ui.step = "identify"; ui.me = null; ui.key = ""; renderChrome(); renderCtl();
+  }
+
+  async function doDraw() {
+    if (ui.busy) return;
+    ui.busy = true; ui.step = "drawing"; ui.key = ""; renderCtl();
+    deck.classList.add("shuffling");
+    var t0 = performance.now(), res;
+    try { res = await store.draw(ui.me.ldap); }
+    catch (e) {
+      deck.classList.remove("shuffling"); ui.busy = false; ui.step = "ready"; ui.key = ""; renderCtl();
+      toast(e.message === "busy" ? "Someone else is drawing. Try again in a moment." : e.message === "stuck" ? "No valid card is left. Ask the organiser to reset." : "Could not draw. Try again.");
+      return;
+    }
+    await sleep(Math.max(0, 1700 - (performance.now() - t0)));
+    for (var i = 0; i < res.ownHits; i++) {
+      deck.classList.remove("shuffling");
+      setCard("own", ui.me.name, ui.me.ldap);
+      flip(true); await sleep(1500); flip(false); await sleep(800);
+      deck.classList.add("shuffling"); await sleep(1200);
+    }
+    deck.classList.remove("shuffling");
+    setCard("name", res.toName, res.to);
+    ui.step = "revealed"; ui.busy = false; ui.key = "";
+    renderChrome(); renderCtl();
+    flip(true);
+    setTimeout(burst, reduce ? 0 : 500);
+  }
+
+  function onState(s) {
+    st = s;
+    if (!st.ready && ui.step !== "identify") ui.step = "identify";
+    if (st.phase === "register" && ui.step !== "identify" && !ui.busy) { ui.step = "identify"; ui.me = null; flip(false); }
+    renderChrome(); renderCtl();
+  }
+
+  /* ---------- effects ---------- */
+  function burst() {
+    if (reduce) return;
+    var cv = $("fx"), cx = cv.getContext("2d"), W = cv.width = innerWidth, H = cv.height = innerHeight;
+    var r = deck.getBoundingClientRect(), ox = r.left + r.width / 2, oy = r.top + r.height / 2;
+    var cs = getComputedStyle(document.documentElement);
+    var cols = [cs.getPropertyValue("--accent"), cs.getPropertyValue("--gold"), "#FFFFFF", "#2E8F82"].map(function (c) { return c.trim() || "#B3203F"; });
+    var ps = [];
+    for (var i = 0; i < 110; i++) { var a = Math.random() * Math.PI * 2, v = 4 + Math.random() * 9; ps.push({ x: ox, y: oy, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 5, w: 5 + Math.random() * 6, hgt: 3 + Math.random() * 4, rot: Math.random() * 6, vr: (Math.random() - .5) * .4, c: cols[i % cols.length], life: 1 }); }
+    (function tick() {
+      cx.clearRect(0, 0, W, H); var alive = 0;
+      ps.forEach(function (p) { p.vy += .28; p.vx *= .985; p.x += p.vx; p.y += p.vy; p.rot += p.vr; p.life -= .011; if (p.life > 0) { alive++; cx.save(); cx.globalAlpha = Math.max(0, p.life); cx.translate(p.x, p.y); cx.rotate(p.rot); cx.fillStyle = p.c; cx.fillRect(-p.w / 2, -p.hgt / 2, p.w, p.hgt); cx.restore(); } });
+      if (alive) requestAnimationFrame(tick); else cx.clearRect(0, 0, W, H);
+    })();
+  }
+
+  (function snow() {
+    if (reduce) return;
+    var cv = $("snow"), cx = cv.getContext("2d"), W, H, fl = [];
+    function size() { W = cv.width = innerWidth; H = cv.height = innerHeight; }
+    size(); addEventListener("resize", size);
+    for (var i = 0; i < 55; i++) fl.push({ x: Math.random() * 2000, y: Math.random() * 1200, r: .8 + Math.random() * 2.2, s: .25 + Math.random() * .7, d: Math.random() * 6 });
+    var color = function () { return matchMedia("(prefers-color-scheme: dark)").matches || document.documentElement.dataset.theme === "dark" ? "rgba(230,240,250," : "rgba(120,150,180,"; };
+    (function tick() {
+      if (!document.hidden) {
+        cx.clearRect(0, 0, W, H); var c = color();
+        fl.forEach(function (f) { f.y += f.s; f.d += .01; f.x += Math.sin(f.d) * .35; if (f.y > H + 6) { f.y = -6; f.x = Math.random() * W; } cx.beginPath(); cx.fillStyle = c + (.25 + f.r / 5) + ")"; cx.arc(f.x % W, f.y, f.r, 0, 6.3); cx.fill(); });
+      }
+      requestAnimationFrame(tick);
+    })();
+  })();
+
+  /* ---------- boot ---------- */
+  setCard("name", "", "");
+  renderChrome(); renderCtl();
+  var slow = setTimeout(function () { if (!st.ready) $("banner").replaceChildren(h("div", { class: "banner" }, "The shared list is taking a while to answer. Names will appear as soon as it connects.")); }, 10000);
+
+  (async function boot() {
+    var db = null, user = null;
+    try {
+      if (window.claude && claude.use) {
+        db = await Promise.race([claude.use("db"), new Promise(function (r) { setTimeout(function () { r(null); }, 6000); })]);
+        if (db) { try { user = await claude.use("user"); } catch (e) {} }
+      }
+    } catch (e) { db = null; }
+    if (db) {
+      store = createDbStore(db);
+      try { admin = user ? !!(await user.canEdit()) : false; } catch (e) { admin = false; }
+    } else {
+      store = createLocalStore(); admin = true;
+      $("banner").replaceChildren(h("div", { class: "banner" }, "Shared mode is off here, so this list lives on this device only. Open the published page to let everyone join from their own phone."));
+    }
+    store.subscribe(function (s) {
+      clearTimeout(slow);
+      if (store.shared) {
+        if (s.error) $("banner").replaceChildren(h("div", { class: "banner" }, "Lost connection to the shared list. Reload the page to reconnect."));
+        else if (s.ready) $("banner").replaceChildren();
+      }
+      onState(s);
+    });
+  })();
+})();
+</script>
